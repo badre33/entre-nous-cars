@@ -31,6 +31,8 @@ export interface ConfirmedRental {
 }
 let pendingDraft: RentalDraft | null = null;
 let permittedURL: string | null = null;
+// Ouverture depuis le bouton flottant : mesurée par whatsapp_widget_open, pas comme whatsapp_handoff.
+let widgetOpen = false;
 let installed = false;
 // Date du jour à Casablanca (même règle que submit_booking), quel que soit le fuseau du visiteur.
 export const localToday = (now: Date = new Date()) => {
@@ -133,11 +135,16 @@ function openBusinessWhatsApp(text: string): Window | null {
     if (popup) { try { popup.opener = null; } catch { /* cross-origin browser restriction */ } }
     else {
       // Onglet bloque (frequent sur mobile) : la sortie est comptee avant la redirection.
-      window.dispatchEvent(new CustomEvent(WHATSAPP_HANDOFF_EVENT));
+      if (!widgetOpen) window.dispatchEvent(new CustomEvent(WHATSAPP_HANDOFF_EVENT));
       window.location.href = url;
     }
     return popup;
   } finally { permittedURL = null; }
+}
+/** D033 : bouton flottant, WhatsApp direct avec un court message, sans formulaire. */
+export function openWidgetWhatsApp(text: string): Window | null {
+  widgetOpen = true;
+  try { return openBusinessWhatsApp(text.trim().slice(0, 500) || DIRECT_WHATSAPP_TEXT); } finally { widgetOpen = false; }
 }
 export function openDirectWhatsApp(text: string = DIRECT_WHATSAPP_TEXT): Window | null {
   return openBusinessWhatsApp(text.trim() ? text.slice(0, 1500) : DIRECT_WHATSAPP_TEXT);
@@ -198,7 +205,7 @@ export function installRentalRequestGate() {
     }
     if (url) url.searchParams.set('text', appendCampaignCode(url.searchParams.get('text') || ''));
     const popup = originalOpen(url ? url.toString() : value, target, features);
-    if (url && popup) window.dispatchEvent(new CustomEvent(WHATSAPP_HANDOFF_EVENT));
+    if (url && popup && !widgetOpen) window.dispatchEvent(new CustomEvent(WHATSAPP_HANDOFF_EVENT));
     return popup;
   }) as typeof window.open;
 }
